@@ -68,6 +68,12 @@ python3 src/esg-monte-carlo.py \
   --output outputs/public-smoke
 ```
 
+Run tables, figures, the newly generated diagnostic sample and its manifest are saved below
+the selected `--output` directory. The checked-in `data/public/synthetic-example-null.csv`
+is a fixed release sample and is not overwritten. With `--config`, the manifest records the
+SHA-256 of the configuration bytes actually read; `base_seed` reflects any `--seed` override.
+Use a separate output directory for each simultaneous run.
+
 ## Reproduce the complete reported synthetic runs
 
 The reported run uses independent master seeds `20260827` and `20260828`, 1,000 primary repetitions per seed, 300 sensitivity repetitions per seed, and 399 inner firm-level restricted wild draws. These commands are computationally intensive:

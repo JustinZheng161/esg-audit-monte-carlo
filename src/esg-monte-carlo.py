@@ -497,8 +497,8 @@ def make_figures(null_df: pd.DataFrame, alt_df: pd.DataFrame, summary: pd.DataFr
     plt.close(fig)
 
 
-def write_manifest(output_dir: Path, cfg: dict, args: argparse.Namespace) -> None:
-    config_bytes = (ROOT / "config" / "dgp.yaml").read_bytes()
+def write_manifest(output_dir: Path, cfg: dict, args: argparse.Namespace,
+                   config_bytes: bytes) -> None:
     manifest = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "python": sys.version,
@@ -522,14 +522,21 @@ def main() -> None:
     parser.add_argument("--bootstrap-reps", type=int, default=None, help="Wild bootstrap draws for the representative run.")
     parser.add_argument("--seed", type=int, default=None, help="Override the configured master seed for an independent replication.")
     args = parser.parse_args()
-    cfg = load_config(args.config)
+    # Evaluate and hash the same configuration bytes, even for an external YAML.
+    config_bytes = args.config.read_bytes()
+    cfg = yaml.safe_load(config_bytes.decode("utf-8"))
     if args.seed is not None:
         cfg["project"]["seed"] = int(args.seed)
-    args.reps = args.reps or int(cfg["simulation"]["primary_repetitions"])
-    args.sensitivity_reps = args.sensitivity_reps or int(cfg["simulation"]["sensitivity_repetitions"])
-    args.bootstrap_reps = args.bootstrap_reps or int(cfg["simulation"]["bootstrap_replications"])
+    for arg, key in (("reps", "primary_repetitions"),
+                     ("sensitivity_reps", "sensitivity_repetitions"),
+                     ("bootstrap_reps", "bootstrap_replications")):
+        option = getattr(args, arg)
+        value = cfg["simulation"][key] if option is None else option
+        if type(value) is not int or value < 1:
+            parser.error(f"--{arg.replace('_', '-')} must be a positive integer")
+        setattr(args, arg, value)
     output = args.output
-    table_dir, figure_dir = output / "tables", output / "figures"
+    table_dir, figure_dir, data_dir = (output / name for name in ("tables", "figures", "data"))
     table_dir.mkdir(parents=True, exist_ok=True)
 
     seed = int(cfg["project"]["seed"])
@@ -582,9 +589,10 @@ def main() -> None:
                         "firm_clustered_se": main_fit["se"][2], "firm_clustered_pvalue": wild_p})
     pd.DataFrame(robust_rows).to_csv(table_dir / "table-3-robustness-and-ablation.csv", index=False)
 
-    null_df.head(3000).to_csv(ROOT / "data" / "public" / "synthetic-example-null.csv", index=False)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    null_df.head(3000).to_csv(data_dir / "synthetic-example-null.csv", index=False)
     make_figures(null_df, alt_df, summary, figure_dir)
-    write_manifest(output, cfg, args)
+    write_manifest(output, cfg, args, config_bytes)
     print(f"Completed {len(summary)} Monte Carlo scenarios. Outputs: {output}")
 
 
